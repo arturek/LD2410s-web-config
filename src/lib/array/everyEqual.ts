@@ -19,3 +19,41 @@ export const everyEqual = (
 
   return a.every((xa, i) => xa === b[i]);
 };
+
+/**
+ * Defines the possible outcomes of checking the prefix relationship between two arrays.
+ */
+export enum PrefixRelationship {
+  PrefixFound = "PrefixFound",         // targetArray starts with prefixArray
+  PartialPrefix = "PartialPrefix",   // prefixArray is a prefix of targetArray, but targetArray is shorter than prefixArray
+  NotAPrefix = "NotAPrefix",         // prefixArray is not a prefix of targetArray
+}
+
+/**
+ * Checks the prefix relationship between two arrays.
+ *
+ * @param prefixArray The potential prefix array.
+ * @param targetArray The array to check against.
+ * @returns A value from the PrefixRelationship enum indicating the relationship.
+ */
+export function checkPrefixRelationship<T>(prefixArray: number[] | TypedArray, targetArray: number[] | TypedArray): PrefixRelationship {
+  if (prefixArray.length === 0 || targetArray.length === 0) {
+    return PrefixRelationship.NotAPrefix;
+  }
+
+  if (prefixArray[0] !== targetArray[0]) {
+    return PrefixRelationship.NotAPrefix;
+  }
+
+  for (let i = 1; i < prefixArray.length; i++) {
+    if (i >= targetArray.length) {
+      return PrefixRelationship.PartialPrefix;
+    }
+    if (prefixArray[i] !== targetArray[i]) {
+      return PrefixRelationship.NotAPrefix;
+    }
+  }
+
+  return PrefixRelationship.PrefixFound;
+}
+

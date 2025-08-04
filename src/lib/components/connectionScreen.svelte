@@ -4,7 +4,7 @@
   export let openPort: (br: number) => Promise<void>;
 
   const baudRates = [9600, 19200, 38400, 57600, 115200, 230400, 256000, 460800];
-  let baudRate = 256000;
+  let baudRate = 115200;
 
   let showAdvanced = false;
 
@@ -17,9 +17,9 @@
   title="Connection Options"
   class="col-start-[col-1-start] col-end-[col-2-end]"
 >
-  <p>Welcome to LD2410 Configurator! Here are some steps to get started:</p>
+  <p>Welcome to LD2410S Configurator! Here are some steps to get started:</p>
   <ol class="list-decimal list-inside">
-    <li>Connect your LD2410 to a serial adapter such as a CP2102</li>
+    <li>Connect your LD2410S to a serial adapter such as a CP2102</li>
     <li>Plug your serial adapter into your computer</li>
     <li>Click the button below to connect!</li>
   </ol>
@@ -39,7 +39,7 @@
     {#if showAdvanced}
       <div>
         <label for="connection-form-baudRate"
-          >Baud rate (factory default is 256000)</label
+          >Baud rate (factory default is 115200)</label
         >
         <select
           class="text-black"

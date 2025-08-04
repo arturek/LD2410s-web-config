@@ -1,7 +1,6 @@
 import { everyEqual } from "$lib/array/everyEqual";
 import {
   configurationPayloadTrailer,
-  radarDataOutputPayloadTrailer,
 } from "$lib/ld2410/constants";
 
 type ReadResult =
@@ -9,28 +8,28 @@ type ReadResult =
   | { value: undefined; done: true };
 
 interface ReadEvent {
-  eventType: "READ";
+  type: "READ";
   payload: Uint8Array;
 }
 
 interface WriteEvent {
-  eventType: "WRITE";
+  type: "WRITE";
   payload: Uint8Array;
 }
 
 interface ConnectEvent {
-  eventType: "CONNECT";
+  type: "CONNECT";
 }
 
 interface SubscribedEvent {
-  eventType: "SUBSCRIBED";
+  type: "SUBSCRIBED";
 }
 
 interface DisconnectEvent {
-  eventType: "DISCONNECT";
+  type: "DISCONNECT";
 }
 
-type SerialEvent =
+export type SerialEvent =
   | ReadEvent
   | WriteEvent
   | ConnectEvent
@@ -44,7 +43,7 @@ interface Store {
 }
 
 export type SerialStore = Store & {
-  connect: () => void;
+  connect: () => Promise<void>;
   disconnect: () => void;
   write: (payload: Uint8Array) => void;
 };
@@ -63,6 +62,15 @@ export const createSerialReadStore = (
     writeQueue.push(payload);
   };
 
+  const portReadableGetReader = () : ReadableStreamDefaultReader => {
+    try {
+      return port.readable.getReader();
+    } catch (error) {
+      console.error("Error getting reader from port.readable:", error);
+      throw error;
+    }
+  }
+
   const writeForever = async () => {
     while (!stopping && port.writable != null) {
       const writer = port.writable.getWriter();
@@ -71,7 +79,7 @@ export const createSerialReadStore = (
           // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
           const payload = writeQueue.shift()!;
           writer.write(payload);
-          broadcastEvent({ eventType: "WRITE", payload });
+          broadcastEvent({ type: "WRITE", payload });
         }
       } finally {
         writer.releaseLock();
@@ -82,7 +90,7 @@ export const createSerialReadStore = (
 
   const readForever = async () => {
     while (!stopping && port.readable != null) {
-      const reader = port.readable.getReader();
+      const reader = portReadableGetReader();
       let inputBytes: number[] = [];
       try {
         while (!stopping) {
@@ -93,21 +101,34 @@ export const createSerialReadStore = (
             break;
           }
 
-          value.forEach((v) => {
-            inputBytes.push(v);
-            if (
-              everyEqual(inputBytes.slice(-4), radarDataOutputPayloadTrailer) ||
-              everyEqual(inputBytes.slice(-4), configurationPayloadTrailer)
-            ) {
-              const payload = new Uint8Array(inputBytes);
-              broadcastEvent({
-                eventType: "READ",
-                payload,
-              });
-              inputBytes = [];
-            }
+          broadcastEvent({
+            type: "READ",
+            payload: new Uint8Array(value),
           });
+
+          // value.forEach((v) => {
+          //   inputBytes.push(v);
+          //   if (
+          //     everyEqual(inputBytes.slice(-4), radarDataOutputPayloadTrailer) ||
+          //     everyEqual(inputBytes.slice(-4), configurationPayloadTrailer) ||
+          //     inputBytes.slice(-1)
+          //   ) {
+          //     const payload = new Uint8Array(inputBytes);
+          //     broadcastEvent({
+          //       eventType: "READ",
+          //       payload,
+          //     });
+          //     inputBytes = [];
+          //   }
+          // });
         }
+
+      } catch (error) {
+        console.error("Error reading from port:", error);
+        // broadcastEvent({
+        //   type: "DISCONNECT",
+        // });
+        throw error;
       } finally {
         reader.releaseLock();
       }
@@ -116,7 +137,7 @@ export const createSerialReadStore = (
     await port?.close();
     stopping = false;
     broadcastEvent({
-      eventType: "DISCONNECT",
+      type: "DISCONNECT",
     });
   };
 
@@ -125,7 +146,7 @@ export const createSerialReadStore = (
     readForever();
     writeForever();
     broadcastEvent({
-      eventType: "CONNECT",
+      type: "CONNECT",
     });
   };
 
@@ -136,7 +157,7 @@ export const createSerialReadStore = (
   const subscribe = (cb: SubscribeCallback) => {
     subs.push(cb);
     cb({
-      eventType: "SUBSCRIBED",
+      type: "SUBSCRIBED",
     });
 
     return () => {

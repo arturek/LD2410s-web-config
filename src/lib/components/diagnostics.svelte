@@ -1,27 +1,29 @@
 <script lang="ts">
-  import { decodeByteArrayToData } from "$lib/ld2410/decode";
-  import type { SerialStore } from "$lib/stores/serialRead";
+  import type { LD2410sSerialStore } from "$lib/ld2410/messageStream";
   import { onMount } from "svelte";
 
-  export let serialStore: SerialStore;
+  export let serialStore: LD2410sSerialStore;
 
-  let firmwareVerion: string | undefined;
-  let macAddress: string | undefined;
+  let firmwareVersion: string | undefined;
+  let serialNumber: string | undefined;
   let protocolVersion: number | undefined;
+
   onMount(() => {
     serialStore.subscribe((e) => {
-      if (e.eventType === "READ") {
-        const payload = decodeByteArrayToData(e.payload);
-        if (payload.type === "READ_FIRMWARE_VERSION_ACK") {
-          firmwareVerion = `${payload.majorVersion}.${payload.minorVersion}`;
-        } else if (payload.type === "GET_MAC_ADDRESS_ACK") {
-          macAddress = payload.macAddress;
-        } else if (payload.type === "ENABLE_CONFIGURATION_COMMAND_ACK") {
-          protocolVersion = payload.protocolVersion;
-        }
+      switch (e.type) {
+        case "READ_SERIAL_NUMBER_ACK":
+          serialNumber = e.serialNumber;
+          break;
+        case "READ_FIRMWARE_VERSION_ACK":
+          firmwareVersion = `${e.majorVersion}.${e.minorVersion}.${e.patchVersion}`;
+          break;
+        case "ENABLE_CONFIGURATION_COMMAND_ACK":
+          protocolVersion = e.protocolVersion;
+          break;
       }
     });
   });
+  
 </script>
 
 <div
@@ -30,12 +32,12 @@
   <dl class="flex flex-col items-end mr-4 text-sm">
     <div>
       <dt class="inline uppercase text-xs text-gray-400">Firmware version</dt>
-      <dd class="inline font-bold">{firmwareVerion}</dd>
+      <dd class="inline font-bold">{firmwareVersion}</dd>
     </div>
 
     <div>
       <dt class="inline uppercase text-xs text-gray-400">Mac address</dt>
-      <dd class="inline font-bold">{macAddress}</dd>
+      <dd class="inline font-bold">{serialNumber}</dd>
     </div>
 
     <div>

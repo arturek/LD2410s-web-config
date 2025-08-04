@@ -1,15 +1,28 @@
 <script lang="ts">
-  import { decodeByteArrayToData } from "$lib/ld2410/decode";
+  // import { decodeByteArrayToData } from "$lib/ld2410/decode";
   import { encodePayloadToByteArray } from "$lib/ld2410/encode";
-  import type { Sensitivity } from "$lib/ld2410/types";
-  import type { SerialStore } from "$lib/stores/serialRead";
+  import type {
+    LD2410WritePayload,
+    ReadCommonParameterCommandAckPayload,
+    WriteGenericParameterCommandPayload,
+  } from "$lib/ld2410/types";
+  import type { LD2410sSerialStore } from "$lib/ld2410/messageStream";
   import { onMount } from "svelte";
   import Panel from "./panel.svelte";
+  import { browser } from "$app/environment";
+  // import { endConfigurationCommandWord, readHoldThresholdParameterCommandWord, readTriggerThresholdParameterCommandWord } from "$lib/ld2410/constants";
+  // import { send } from "vite";
 
-  export let serialStore: SerialStore;
+  export let serialStore: LD2410sSerialStore;
   let formElement: HTMLFormElement;
 
-  let sensitivity: Sensitivity | undefined = undefined;
+  let latestCommonParameters: ReadCommonParameterCommandAckPayload | undefined = undefined;
+  let newCommonParameters: WriteGenericParameterCommandPayload | undefined = undefined;
+  
+  let useCommandMode: boolean = true;
+  let useCommandAckMode: boolean = true;
+  
+  // let sensitivity: Sensitivity | undefined = undefined;
   let timeout: number | undefined = undefined;
   let maximumMovingDistanceGate: number | undefined = undefined;
   let maximumStaticDistanceGate: number | undefined = undefined;
@@ -26,97 +39,151 @@
     );
   };
 
-  const getFirmwareVersion = () => {
-    serialStore.write(
-      encodePayloadToByteArray({ type: "READ_FIRMWARE_VERSION" })
-    );
+  const sendCommand = (payload: LD2410WritePayload) => {
+    if (useCommandMode) {
+      enterConfigurationMode();
+    }
+    serialStore.write(encodePayloadToByteArray(payload));
+    if (useCommandMode) {
+      exitConfigurationMode();
+    }
   };
 
-  const getMacAddress = () => {
-    serialStore.write(encodePayloadToByteArray({ type: "GET_MAC_ADDRESS" }));
+  const sendCommandWithAck = async (payload: LD2410WritePayload) => {
+    if (useCommandAckMode) {
+      await serialStore.writeCommand(payload);
+    }
+    else
+    {
+      sendCommand(payload);
+    }
   };
 
-  const readParameters = () => {
-    serialStore.write(
-      encodePayloadToByteArray({ type: "READ_PARAMETER_COMMAND" })
-    );
+  const getFirmwareVersion = async () => {
+    sendCommandWithAck({ type: "READ_FIRMWARE_VERSION" });
   };
 
-  const enterEngineeringMode = () => {
-    serialStore.write(
-      encodePayloadToByteArray({ type: "ENGINEERING_MODE", enabled: true })
-    );
+  const readSerialNumber = async () => {
+    sendCommandWithAck({ type: "READ_SERIAL_NUMBER" });
+  };
+
+  const readCommonParameters = async () => {
+    sendCommandWithAck({ type: "READ_COMMON_PARAMETER" });
+  };
+
+  const readTriggerThresholdParameter = async () => {
+    sendCommandWithAck({ type: "READ_TRIGGER_THRESHOLD_PARAMETER" });
+  };
+
+  const readHoldThresholdParameter = async () => {
+    sendCommandWithAck({ type: "READ_HOLD_THRESHOLD_PARAMETER" });
   };
 
   const gates = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const;
 
   const onGateMotionSensitivityChange =
     (gate: (typeof gates)[number]) => (event: Event) => {
-      if (sensitivity == null) {
-        throw new Error("Sensitivity was not defined so could not be updated");
-      }
+      // if (sensitivity == null) {
+      //   throw new Error("Sensitivity was not defined so could not be updated");
+      // }
 
       const target = event.target as HTMLInputElement;
       const motionSensitivity = parseInt(target.value);
 
-      enterConfigurationMode();
-      serialStore.write(
-        encodePayloadToByteArray({
-          type: "RANGE_GATE_SENSITIVITY",
-          gate,
-          motionSensitivity,
-          staticSensitivity: sensitivity[gate].rest,
-        })
-      );
-      exitConfigurationMode();
+      // enterConfigurationMode();
+      // serialStore.write(
+      //   encodePayloadToByteArray({
+      //     type: "RANGE_GATE_SENSITIVITY",
+      //     gate,
+      //     motionSensitivity,
+      //     staticSensitivity: sensitivity[gate].rest,
+      //   })
+      // );
+      // exitConfigurationMode();
     };
 
   const onGateStaticSensitivityChange =
     (gate: (typeof gates)[number]) => (event: Event) => {
-      if (sensitivity == null) {
-        throw new Error("Sensitivity was not defined so could not be updated");
-      }
+      // if (sensitivity == null) {
+      //   throw new Error("Sensitivity was not defined so could not be updated");
+      // }
 
       const target = event.target as HTMLInputElement;
       const staticSensitivity = parseInt(target.value);
 
-      enterConfigurationMode();
-      serialStore.write(
-        encodePayloadToByteArray({
-          type: "RANGE_GATE_SENSITIVITY",
-          gate,
-          motionSensitivity: sensitivity[gate].motion,
-          staticSensitivity,
-        })
-      );
-      exitConfigurationMode();
+      // enterConfigurationMode();
+      // serialStore.write(
+      //   encodePayloadToByteArray({
+      //     type: "RANGE_GATE_SENSITIVITY",
+      //     gate,
+      //     motionSensitivity: sensitivity[gate].motion,
+      //     staticSensitivity,
+      //   })
+      // );
+      // exitConfigurationMode();
     };
 
   const readAllParameters = () => {
-    enterConfigurationMode();
-    getFirmwareVersion();
-    getMacAddress();
-    readParameters();
-    enterEngineeringMode();
-    exitConfigurationMode();
+    // does not require entering configuration mode
+    // getFirmwareVersion();
+    
+    // enterConfigurationMode();
+    // readSerialNumber();
+    // readCommonParameters();
+    // readTriggerThresholdParameter();
+    // // // readHoldThresholdParameter();
+    // // // getMacAddress();
+    // // // readParameters();
+    // // // enterEngineeringMode();
+    // exitConfigurationMode();
   };
 
   onMount(() => {
     serialStore.subscribe((e) => {
-      if (e.eventType === "READ") {
-        const payload = decodeByteArrayToData(e.payload);
-        if (payload.type === "READ_PARAMETER_COMMAND_ACK") {
-          ({
-            sensitivity,
-            timeout,
-            maximumMovingDistanceGate,
-            maximumStaticDistanceGate,
-          } = payload);
-        }
+      switch(e.type) {
+        case "READ_COMMON_PARAMETER_ACK":
+          if (e.status === "SUCCESS") {
+            console.log("Received common parameters", e);
+            latestCommonParameters = e;
+            newCommonParameters = {
+              type: "WRITE_GENERIC_PARAMETER",
+              farthestDistanceGate: e.farthestDistanceGate,
+              nearestDistanceGate: e.nearestDistanceGate,
+              unattendedDelayTime: e.unattendedDelayTime,
+              frequencyOfStatusReporting: e.frequencyOfStatusReporting,
+              frequencyOfDistanceReporting: e.frequencyOfDistanceReporting,
+              respondSpeed: e.respondSpeed,
+            };
+          }
+          else {
+            console.warn("Failed to read common parameters");
+          }
+          break;
+        case "READ":
+        case "MINIMAL_DATA_FRAME":
+          break;
+        default:
+          console.warn("Unknown event type in parameters component", e);
+          break;
       }
+      // if (e.type === "READ") {
+      //   const payload = decodeByteArrayToData(e.payload);
+      //   if (payload == null) {
+      //     console.warn("Received unknown payload");
+      //     return;
+      //   }
+      //   if (payload.type === "READ_PARAMETER_COMMAND_ACK") {
+      //     ({
+      //       sensitivity,
+      //       timeout,
+      //       maximumMovingDistanceGate,
+      //       maximumStaticDistanceGate,
+      //     } = payload);
+      //   }
+      // }
     });
 
-    readAllParameters();
+   // readAllParameters();
   });
 
   const onTimeoutChange = (e: Event) => {
@@ -134,40 +201,31 @@
       return;
     }
 
-    enterConfigurationMode();
-    serialStore.write(
-      encodePayloadToByteArray({
-        type: "MAXIMUM_DISTANCE_GATE",
-        maximumMovingDistanceGate,
-        maximumStaticDistanceGate,
-        timeout,
-      })
-    );
-    exitConfigurationMode();
+    // enterConfigurationMode();
+    // serialStore.write(
+    //   encodePayloadToByteArray({
+    //     type: "MAXIMUM_DISTANCE_GATE",
+    //     maximumMovingDistanceGate,
+    //     maximumStaticDistanceGate,
+    //     timeout,
+    //   })
+    // );
+    // exitConfigurationMode();
   };
 
-  const enableBluetooth = () => {
-    enterConfigurationMode();
-    serialStore.write(
-      encodePayloadToByteArray({
-        type: "BLUETOOTH",
-        enabled: true,
-      })
-    );
-    exitConfigurationMode();
-    alert("reboot the Module");
+  const switchOutputMode = (standardOutputMode: boolean) => {
+    // should not require entering configuration mode, but does not seem to work that way
+    sendCommandWithAck({
+      type: "SWITCH_OUTPUT_MODE",
+      standardOutputMode,
+    });
   };
 
-  const disableBluetooth = () => {
-    enterConfigurationMode();
-    serialStore.write(
-      encodePayloadToByteArray({
-        type: "BLUETOOTH",
-        enabled: false,
-      })
-    );
-    exitConfigurationMode();
-    alert("reboot the Module");
+  const switchToMinimalOutputMode = async () => {
+    await switchOutputMode(false);
+  };
+  const switchToStandardOutputMode = async () => {
+    await switchOutputMode(true);
   };
 </script>
 
@@ -175,6 +233,59 @@
   title="Configuration Parameters"
   class="col-start-[col-2-start] col-end-[col-2-end]"
 >
+  <div class="flex items-center mb-4">
+    <input
+      type="checkbox"
+      id="commandMode"
+      bind:checked={useCommandMode}
+      class="form-checkbox h-5 w-5 text-blue-600 rounded"
+    />
+    <label for="commandMode" class="ml-2 text-gray-700">Use command mode</label>
+  </div>
+  <div class="flex items-center mb-4">
+    <input
+      type="checkbox"
+      id="commandAckMode"
+      bind:checked={useCommandAckMode}
+      class="form-checkbox h-5 w-5 text-blue-600 rounded"
+    />
+    <label for="commandAckMode" class="ml-2 text-gray-700">Use Ack command mode</label>
+  </div>
+
+  <button
+    class="hover:bg-blue-500 active:bg-blue-700 bg-blue-600 border rounded-sm border-blue-500 px-2 py-1"
+    on:click={enterConfigurationMode}>Start configuration</button
+  >
+
+  <button
+    class="hover:bg-blue-500 active:bg-blue-700 bg-blue-600 border rounded-sm border-blue-500 px-2 py-1"
+    on:click={exitConfigurationMode}>End configuration</button
+  >
+
+  <button
+    class="hover:bg-blue-500 active:bg-blue-700 bg-blue-600 border rounded-sm border-blue-500 px-2 py-1"
+    on:click={readSerialNumber}>Read serial number</button
+  >
+
+  <button
+    class="hover:bg-blue-500 active:bg-blue-700 bg-blue-600 border rounded-sm border-blue-500 px-2 py-1"
+    on:click={getFirmwareVersion}>Get Firmaware version</button
+  >
+
+  <button
+    class="hover:bg-blue-500 active:bg-blue-700 bg-blue-600 border rounded-sm border-blue-500 px-2 py-1"
+    on:click={readCommonParameters}>Read Common Parameters</button
+  >
+
+  
+  <button
+    class="hover:bg-blue-500 active:bg-blue-700 bg-blue-600 border rounded-sm border-blue-500 px-2 py-1"
+    on:click={readHoldThresholdParameter}>Hold threshold</button>
+
+  <button
+    class="hover:bg-blue-500 active:bg-blue-700 bg-blue-600 border rounded-sm border-blue-500 px-2 py-1"
+    on:click={readTriggerThresholdParameter}>Trigger threshold</button>
+  
   <button
     class="hover:bg-blue-500 active:bg-blue-700 bg-blue-600 border rounded-sm border-blue-500 px-2 py-1"
     on:click={readAllParameters}>Reload all</button
@@ -182,42 +293,102 @@
 
   <button
     class="hover:bg-blue-500 active:bg-blue-700 bg-blue-600 border rounded-sm border-blue-500 px-2 py-1"
-    on:click={enableBluetooth}>Bluetooth ON</button
+    on:click={switchToMinimalOutputMode}>Minimal Output Mode</button
   >
   <button
     class="hover:bg-blue-500 active:bg-blue-700 bg-blue-600 border rounded-sm border-blue-500 px-2 py-1"
-    on:click={disableBluetooth}>Bluetooth OFF</button
+    on:click={switchToStandardOutputMode}>Standard Output Mode</button
   >
-  <form bind:this={formElement}>
-    <label class="block">
-      Timeout period:
-      <input
-        class="bg-transparent border-2 px-2 py-1 rounded border-gray-500"
-        type="number"
-        min="0"
-        max="65535"
-        step="1"
-        bind:value={timeout}
-        on:change={onTimeoutChange}
-        required
-      />
-      s
-    </label>
 
-    <label class="block">
-      Maximum moving distance gate:
-      <input
-        type="number"
-        class="bg-transparent border-2 px-2 py-1 rounded border-gray-500"
-        min="1"
-        max="8"
-        step="1"
-        bind:value={maximumMovingDistanceGate}
-        on:change={onTimeoutChange}
-        required
-      />
-    </label>
+    <form bind:this={formElement}>
+    {#if newCommonParameters != null && latestCommonParameters != null}
+      <label class="block">
+        The nearest distance gate:
+        <input
+          type="number"
+          class="bg-transparent border-2 px-2 py-1 rounded border-gray-500"
+          min="1"
+          max="16"
+          step="1"
+          bind:value={newCommonParameters.nearestDistanceGate}
+          required
+        />
+        ({latestCommonParameters.nearestDistanceGate})
+      </label>
+      
+      <label class="block">
+        The farthest distance gate:
+        <input
+          class="bg-transparent border-2 px-2 py-1 rounded border-gray-500"
+          type="number"
+          min="0"
+          max="16"
+          step="1"
+          bind:value={newCommonParameters.farthestDistanceGate}
+          required
+        />
+        ({latestCommonParameters.farthestDistanceGate})
+      </label>
 
+      <label class="block">
+        Unattended delay time (s):
+        <input
+          class="bg-transparent border-2 px-2 py-1 rounded border-gray-500"
+          type="number"
+          min="10"
+          max="120"
+          step="1"
+          bind:value={newCommonParameters.unattendedDelayTime}
+          required
+        />
+              
+        ({latestCommonParameters.unattendedDelayTime})
+      </label>
+
+      <label class="block">
+        Frequency of status reporting (Hz):
+        <input
+          class="bg-transparent border-2 px-2 py-1 rounded border-gray-500"
+          type="number"
+          min="0.5"
+          max="8"
+          step="0.5"
+          bind:value={newCommonParameters.frequencyOfStatusReporting}
+          required
+        />
+        ({latestCommonParameters.frequencyOfStatusReporting})
+      </label>
+
+      <label class="block">
+        Frequency of distance reporting (Hz):
+        <input
+          class="bg-transparent border-2 px-2 py-1 rounded border-gray-500"
+          type="number"
+          min="0.5"
+          max="8"
+          step="0.5"
+          bind:value={newCommonParameters.frequencyOfDistanceReporting}
+          required
+        />
+        ({latestCommonParameters.frequencyOfDistanceReporting})
+      </label>
+
+      <label class="block">
+        Respond speed:
+        <select
+          class="bg-transparent border-2 px-2 py-1 rounded border-gray-500"
+          bind:value={newCommonParameters.respondSpeed}
+          required
+        >
+          <option value="5">Normal</option>
+          <option value="10">Fast</option>
+        </select>
+        ({latestCommonParameters.respondSpeed === 5 ? "Normal"
+         : latestCommonParameters.respondSpeed == 10 ? "Fast"
+         : latestCommonParameters.respondSpeed?.toString()})
+      </label>
+
+    {/if}
     <label class="block">
       Maximum static distance gate:
       <input
@@ -232,7 +403,7 @@
       />
     </label>
 
-    {#if sensitivity != null}
+    <!-- {#if sensitivity != null}
       <table class="border-separate [border-spacing:1rem]">
         <thead>
           <tr>
@@ -279,6 +450,6 @@
           </tr>
         {/each}
       </table>
-    {/if}
+    {/if} -->
   </form>
 </Panel>
