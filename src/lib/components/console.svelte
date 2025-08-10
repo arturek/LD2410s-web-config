@@ -13,9 +13,10 @@
   };
 
   let codes: Message[] = [];
+  let monitoringActive = true;
   let scrollToBottom: boolean = true;
-  let showRawPayload: boolean = true;
-  let showPresenceReports: boolean = true;
+  let showRawPayload: boolean = false;
+  let showPresenceReports: boolean = false;
   let outputDiv: HTMLDivElement;
 
   function omitRawPayloadProperty<T extends { rawPayload?: Uint8Array }>(obj: T): Omit<T, 'rawPayload'> {
@@ -58,7 +59,7 @@
           }
           break;
       }
-      if (code) {
+      if (code && monitoringActive) {
         codes = [...codes, code].slice(-500);
         if (scrollToBottom) {
           outputDiv.scrollTop = outputDiv.scrollHeight;
@@ -72,6 +73,11 @@
   title="Serial Console"
   class="col-start-[col-1-start] col-end-[col-2-end]"
 >
+  <label>
+    <input type="checkbox" bind:checked={monitoringActive} />
+    Active
+  </label>
+
   <label>
     <input type="checkbox" bind:checked={scrollToBottom} />
     Keep scrolled to bottom

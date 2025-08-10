@@ -1,3 +1,5 @@
+import { LEDataView } from "./leDataView";
+
 type TypedArray =
   | Int8Array
   | Uint8Array
@@ -10,14 +12,20 @@ type TypedArray =
   | Float64Array;
 
 export const everyEqual = (
-  a: number[] | TypedArray,
-  b: number[] | TypedArray
+  a: number[] | TypedArray | LEDataView,
+  b: number[] | TypedArray | LEDataView
 ): boolean => {
   if (a.length !== b.length) {
     return false;
   }
 
-  return a.every((xa, i) => xa === b[i]);
+  for(let i = 0; i < length; i++) {
+    if (a[i] !== b[i]) {
+      return false;
+    }
+  }
+
+  return true;
 };
 
 /**
@@ -36,7 +44,7 @@ export enum PrefixRelationship {
  * @param targetArray The array to check against.
  * @returns A value from the PrefixRelationship enum indicating the relationship.
  */
-export function checkPrefixRelationship<T>(prefixArray: number[] | TypedArray, targetArray: number[] | TypedArray): PrefixRelationship {
+export function checkPrefixRelationship<T>(prefixArray: number[] | TypedArray | LEDataView, targetArray: number[] | TypedArray | LEDataView): PrefixRelationship {
   if (prefixArray.length === 0 || targetArray.length === 0) {
     return PrefixRelationship.NotAPrefix;
   }

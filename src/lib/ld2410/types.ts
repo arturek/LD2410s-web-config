@@ -86,12 +86,12 @@ export type ReadSerialNumberCommandAckPayload = BaseReadPayload & {
 
 export type WriteGenericParameterCommandPayload = {
   type: "WRITE_GENERIC_PARAMETER";
-  farthestDistanceGate: number | undefined;
-  nearestDistanceGate: number | undefined;
-  unattendedDelayTime: number | undefined;
-  frequencyOfStatusReporting: number | undefined;
-  frequencyOfDistanceReporting: number | undefined;
-  respondSpeed: number | undefined;
+  farthestDistanceGate?: number;
+  nearestDistanceGate?: number;
+  unattendedDelayTime?: number;
+  frequencyOfStatusReporting?: number;
+  frequencyOfDistanceReporting?: number;
+  respondSpeed?: number;
 };
 
 export type WriteGenericParameterCommandAckPayload = BaseReadPayload & {
@@ -116,9 +116,27 @@ export type ReadCommonParameterCommandAckPayload = BaseReadPayload & {
 
 export type AutomaticallyUpdateThresholdCommandPayload = {
   type: "AUTOMATICALLY_UPDATE_THRESHOLD";
-  triggerFactor: number;
-  retenionFactor: number;
-  scanningTime: number;
+  triggerFactor: boolean;
+  retentionFactor: boolean;
+  scanningTime: boolean;
+};
+
+// {"type":"UNKNOWN_COMMAND","length":14}
+// fd fc fb fa 04 00 09 01 01 00 04 03 02 01
+export type AutomaticallyUpdateThresholdCommandAckPayload = BaseReadPayload & {
+  type: "AUTOMATICALLY_UPDATE_THRESHOLD_ACK";
+  status: "SUCCESS" | "FAILURE";
+};
+
+export type WriteTriggererThresholdParameterCommandWordPayload = {
+  type: "WRITE_TRIGGER_THRESHOLD_PARAMETER";
+  triggerThreshold: (number | undefined)[];
+};
+
+export type WriteTriggerThresholdParameterCommandAckPayload = BaseReadPayload & {
+  type: "WRITE_TRIGGER_THRESHOLD_PARAMETER_ACK";
+  status: "SUCCESS" | "FAILURE";
+  triggerThresholds?: number[];
 };
 
 export type ReadTriggerThresholdParameterCommandPayload = {
@@ -128,12 +146,12 @@ export type ReadTriggerThresholdParameterCommandPayload = {
 export type ReadTriggerThresholdParameterCommandAckPayload = BaseReadPayload & {
   type: "READ_TRIGGER_THRESHOLD_PARAMETER_ACK";
   status: "SUCCESS" | "FAILURE";
-  triggerThreshold?: number[];
+  triggerThresholds?: number[];
 };
 
 export type WriteHoldThresholdParameterCommandWordPayload = {
   type: "WRITE_HOLD_THRESHOLD_PARAMETER";
-  holdThreshold?: number[];
+  holdThreshold: (number | undefined)[];
 };
 
 export type WriteHoldThresholdParameterCommandWordAckPayload = BaseReadPayload & {
@@ -148,17 +166,20 @@ export type ReadHoldThresholdParameterCommandWordPayload = {
 export type ReadHoldThresholdParameterCommandWordAckPayload = BaseReadPayload & {
   type: "READ_HOLD_THRESHOLD_PARAMETER_ACK";
   status: "SUCCESS" | "FAILURE";
-  holdThreshold?: number[];
+  holdThresholds?: number[];
 };
 
-export type AutomaticallyUpdateThresholdCommandWord = {
-  type: "AUTOMATICALLY_UPDATE_THRESHOLD";
-}
+// export type AutomaticallyUpdateThresholdCommandWord = {
+//   type: "AUTOMATICALLY_UPDATE_THRESHOLD";
+//   triggerFactor: boolean;
+//   retentionFacotr: boolean;
+//   scanningTime: boolean;
+// }
 
-export type AutomaticallyUpdateThresholdCommandWordAckPayload = BaseReadPayload & {
-  type: "AUTOMATICALLY_UPDATE_THRESHOLD_ACK";
-  thresholdGenerationProgress: number;
-};
+// export type AutomaticallyUpdateThresholdCommandWordAckPayload = BaseReadPayload & {
+//   type: "AUTOMATIC_THRESHOLD_DATA_FRAME";
+//   thresholdGenerationProgress: number;
+// };
 
 export type UnknownCommandPayload = BaseReadPayload & {
   type: "UNKNOWN_COMMAND";
@@ -172,15 +193,16 @@ export type LD2410WritePayload =
   | SwitchOutputModdeCommandPayload
   | EnableConfigurationCommandPayload
   | EndConfigurationCommandPayload
-  | ReadFirmwareVerionCommandPayload
-  | WriteGenericParameterCommandPayload
   | AutomaticallyUpdateThresholdCommandPayload
   | ReadCommonParameterCommandPayload
-  | ReadTriggerThresholdParameterCommandPayload
-  | WriteHoldThresholdParameterCommandWordPayload
+  | ReadFirmwareVerionCommandPayload
   | ReadHoldThresholdParameterCommandWordPayload
-  | WriteSerialNumberCommandPayload
   | ReadSerialNumberCommandPayload
+  | ReadTriggerThresholdParameterCommandPayload
+  | WriteGenericParameterCommandPayload
+  | WriteHoldThresholdParameterCommandWordPayload
+  | WriteSerialNumberCommandPayload
+  | WriteTriggererThresholdParameterCommandWordPayload
 
 export type LD2410ReadPayload =
   | SwitchOutputModeCommandAckPayload
@@ -190,7 +212,8 @@ export type LD2410ReadPayload =
   | WriteSerialNumberCommandAckPayload
   | ReadCommonParameterCommandAckPayload
   | WriteGenericParameterCommandAckPayload
-  | AutomaticallyUpdateThresholdCommandWordAckPayload
+  | AutomaticallyUpdateThresholdCommandAckPayload
+  | WriteTriggerThresholdParameterCommandAckPayload
   | ReadTriggerThresholdParameterCommandAckPayload
   | WriteHoldThresholdParameterCommandWordAckPayload
   | ReadHoldThresholdParameterCommandWordAckPayload

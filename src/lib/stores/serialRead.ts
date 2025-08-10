@@ -88,10 +88,12 @@ export const createSerialReadStore = (
     }
   };
 
+  let restartAttempts = 20;
+
   const readForever = async () => {
     while (!stopping && port.readable != null) {
       const reader = portReadableGetReader();
-      let inputBytes: number[] = [];
+      const inputBytes: number[] = [];
       try {
         while (!stopping) {
           const result: ReadResult = await reader.read();
@@ -125,10 +127,15 @@ export const createSerialReadStore = (
 
       } catch (error) {
         console.error("Error reading from port:", error);
+        if (restartAttempts > 0) {
+          restartAttempts--;
+          console.warn("Attempting again");
+        } else {
+          throw error;
+        }
         // broadcastEvent({
         //   type: "DISCONNECT",
         // });
-        throw error;
       } finally {
         reader.releaseLock();
       }

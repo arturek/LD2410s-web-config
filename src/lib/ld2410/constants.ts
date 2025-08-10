@@ -10,8 +10,11 @@ export const endConfigurationCommandWord = 0xfe;
 export const readFirmwareVersionCommandWord = 0x00;
 export const writeSerialNumberCommandWord = 0x10;
 export const readSerialNumberCommandWord = 0x11;
+export const writeCommonParameterCommandWord = 0x70;
 export const readCommonParameterCommandWord = 0x71;
+export const writeTriggerThresholdParameterCommandWord = 0x72;
 export const readTriggerThresholdParameterCommandWord = 0x73;
+export const writeHoldThresholdParameterCommandWord = 0x76;
 export const readHoldThresholdParameterCommandWord = 0x77;
 export const automaticallyUpdateThresholdCommandWord = 0x09;
 

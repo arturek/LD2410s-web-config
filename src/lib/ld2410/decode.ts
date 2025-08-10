@@ -4,6 +4,9 @@ import {
   PrefixRelationship,
 } from "$lib/array/everyEqual";
 import {
+  LEDataView
+} from "$lib/array/leDataView";
+import {
   configurationPayloadHeader,
   configurationPayloadTrailer,
   enableConfigurationCommandWord,
@@ -13,7 +16,6 @@ import {
   standardDataFrameHeader,
   standardDataFrameTrailer,
   readFirmwareVersionCommandWord,
-  infraFrameLength,
   readSerialNumberCommandWord,
   readCommonParameterCommandWord,
   readTriggerThresholdParameterCommandWord,
@@ -21,39 +23,16 @@ import {
   standardDataType,
   automaticThresholdDataType,
   swtichOutputModeCommandWord,
+  writeCommonParameterCommandWord,
   automaticallyUpdateThresholdCommandWord
 } from "./constants";
 import type { LD2410ReadPayload } from "./types";
 
-function getUint16(data: Uint8Array, index: number): number {
-  // Ensure there are at least two bytes available from the given index
-  if (index + 1 >= data.length || index < 0) {
-    throw new Error("Index out of bounds for a 2-byte read.");
-  }
-
-  // Little-endian means the least significant byte comes first.
-  // So, data[index] is the low byte and data[index + 1] is the high byte.
-  return (data[index + 1] << 8) | data[index];
-}
-
-function getUint32(data: Uint8Array, index: number): number {
-  // Ensure there are at least four bytes available from the given index
-  if (index + 3 >= data.length || index < 0) {
-    throw new Error("Index out of bounds for a 4-byte read.");
-  }
-
-  // Little-endian means the least significant byte comes first.
-  return (
-    (data[index + 3] << 24) |
-    (data[index + 2] << 16) |
-    (data[index + 1] << 8) |
-    data[index]
-  );
-}
-
-const gates = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const;
 export const decodeByteArrayToData = (vals: Uint8Array): LD2410ReadPayload | undefined => {
-  if (vals[0] == minimalDataFrameHead) {
+    // const dv = vals;
+    const dv = new LEDataView(vals) 
+
+    if (vals[0] == minimalDataFrameHead) {
     if (vals.length < 5) {
       return undefined;
     }
@@ -67,19 +46,21 @@ export const decodeByteArrayToData = (vals: Uint8Array): LD2410ReadPayload | und
       type: "MINIMAL_DATA_FRAME",
       targetState: vals[1],
       targetDetected: vals[1] >= 2,
-      objectDistanceCm: getUint16(vals, 2),
+      objectDistanceCm: dv.getUint16(2),
       length: 5,
     };
   }
 
-  let standardDataFrameStart = checkPrefixRelationship(
+  const standardDataFrameStart = checkPrefixRelationship(
     standardDataFrameHeader, vals);
   switch (standardDataFrameStart) {
+    case PrefixRelationship.PartialPrefix:
+      return undefined;
     case PrefixRelationship.PrefixFound:
       if (vals.length < standardDataFrameHeader.length + standardDataFrameTrailer.length + 4) {
         return undefined;
       }
-      if (vals[6] !== 0x01) {
+      if (vals[6] !== standardDataType && vals[6] !== automaticThresholdDataType) {
         return {
           type: "INVALID",
           length: standardDataFrameHeader.length,
@@ -88,7 +69,7 @@ export const decodeByteArrayToData = (vals: Uint8Array): LD2410ReadPayload | und
       const msgTotalLength =
         standardDataFrameHeader.length
         + 2 // for the intra-frame length field
-        + getUint16(vals, 4)
+        + dv.getUint16(4)
         + standardDataFrameTrailer.length;
       if (vals.length < msgTotalLength) {
         return undefined;
@@ -100,38 +81,48 @@ export const decodeByteArrayToData = (vals: Uint8Array): LD2410ReadPayload | und
         };
       }
 
-      var gates = [];
-      for (let i = 0; i < 16; i++) {
-        gates.push(getUint32(vals, 12 + i * 4));
+      switch (vals[6]) {
+        case standardDataType:
+          var gates = [];
+          dv.startFrom(12);
+          for (let i = 0; i < 16; i++) {
+            gates.push(dv.nextUint32());
+          }
+          return {
+            type: "STANDARD_DATA_FRAME",
+            targetState: vals[7],
+            targetDetected: vals[7] >= 2,
+            objectDistanceCm: dv.getUint16(8),
+            energyValuesForGates: gates,
+            length: msgTotalLength,
+          };
+        case automaticThresholdDataType:
+          return {
+            type: "AUTOMATIC_THRESHOLD_DATA_FRAME",
+            thresholdGenerationProgress: dv.getUint16(7),
+            length: msgTotalLength,
+          };
       }
-
-      return {
-        type: "STANDARD_DATA_FRAME",
-        targetState: vals[7],
-        targetDetected: vals[7] >= 2,
-        objectDistanceCm: getUint16(vals, 8),
-        energyValuesForGates: gates,
-        length: msgTotalLength,
-      };
-      break;
-    case PrefixRelationship.PartialPrefix:
-      return undefined;
   }
 
-  let isConfigurationPayload = checkPrefixRelationship(
+  const isConfigurationPayload = checkPrefixRelationship(
     configurationPayloadHeader, vals);
   switch (isConfigurationPayload) {
+    case PrefixRelationship.PartialPrefix:
+      return undefined;
+    case PrefixRelationship.NotAPrefix:
+      return {
+        type: "INVALID",
+        length: 1,
+      }
     case PrefixRelationship.PrefixFound:
       if (vals.length < configurationPayloadHeader.length + 4) {
         return undefined;
       }
 
-      // Check if the response uses a command word (2 bytes, with the second byte being 1) or data type (1 byte)
-      const hasCommandWord =
-        vals[6] !== standardDataType &&
-        vals[6] !== automaticThresholdDataType;
+      const cmd = vals[6];
 
-      if (hasCommandWord && vals[7] !== 1) {
+      if (vals[7] !== 1) {
         return {
           type: "INVALID",
           length: configurationPayloadHeader.length,
@@ -141,41 +132,52 @@ export const decodeByteArrayToData = (vals: Uint8Array): LD2410ReadPayload | und
       const msgTotalLength =
         configurationPayloadHeader.length
         + 2 // for the intra-frame length field
-        + getUint16(vals, 4)
+        + dv.getUint16(4)
         + configurationPayloadTrailer.length;
       if (vals.length < msgTotalLength) {
         return undefined;
       }
-      if (!everyEqual(vals.slice(msgTotalLength - configurationPayloadTrailer.length, msgTotalLength), configurationPayloadTrailer)) {
+
+      const endSlice = vals.slice(msgTotalLength - configurationPayloadTrailer.length, msgTotalLength);
+      if (!everyEqual(endSlice, configurationPayloadTrailer)) {
         return {
           type: "INVALID",
           length: configurationPayloadHeader.length,
         };
       }
 
-      switch (vals[6]) {
+      switch (cmd) {
         case automaticThresholdDataType:
-          return {
-            type: "AUTOMATIC_THRESHOLD_DATA_FRAME",
-            thresholdGenerationProgress: getUint16(vals, 7),
-            length: msgTotalLength,
-          };
         case readFirmwareVersionCommandWord:
           return {
             type: "READ_FIRMWARE_VERSION_ACK",
-            majorVersion: getUint16(vals, 8).toString(),
-            minorVersion: getUint16(vals, 10).toString(),
-            patchVersion: getUint16(vals, 12).toString(),
+            majorVersion: dv.getUint16(8).toString(),
+            minorVersion: dv.getUint16(10).toString(),
+            patchVersion: dv.getUint16(12).toString(),
             length: msgTotalLength,
           };
       };
 
-      const succeeded = getUint16(vals, 8) === 0;
+      const succeeded = dv.getUint16(8) === 0;
+
+      // Handle all responses that have no custom payload.
+      const shortType =
+        cmd == endConfigurationCommandWord ? "END_CONFIGURATION_COMMAND_ACK" :
+        cmd == swtichOutputModeCommandWord ? "SWITCH_OUTPUT_MODE_ACK" :
+        cmd == writeCommonParameterCommandWord ? "WRITE_GENERIC_PARAMETER_ACK" :
+        cmd == automaticallyUpdateThresholdCommandWord ? "AUTOMATICALLY_UPDATE_THRESHOLD_ACK" :
+        "UNKNOWN_COMMAND";
+      if (shortType !== "UNKNOWN_COMMAND") {
+        return {
+          type: shortType,
+          status: succeeded ? "SUCCESS" : "FAILURE",
+          length: msgTotalLength,
+        }
+      }
+
       if (!succeeded) {
-        const cmd = vals[6];
-        const type = cmd == swtichOutputModeCommandWord ? "SWITCH_OUTPUT_MODE_ACK" :
+        const type =
           cmd == enableConfigurationCommandWord ? "ENABLE_CONFIGURATION_COMMAND_ACK" :
-          cmd == endConfigurationCommandWord ? "END_CONFIGURATION_COMMAND_ACK" :
           cmd == readSerialNumberCommandWord ? "READ_SERIAL_NUMBER_ACK" :
           cmd == readCommonParameterCommandWord ? "READ_COMMON_PARAMETER_ACK" :
           cmd == readTriggerThresholdParameterCommandWord ? "READ_TRIGGER_THRESHOLD_PARAMETER_ACK" :
@@ -194,29 +196,17 @@ export const decodeByteArrayToData = (vals: Uint8Array): LD2410ReadPayload | und
         }
       }
 
-      switch (vals[6]) {
-        case swtichOutputModeCommandWord:
-          return {
-            type: "SWITCH_OUTPUT_MODE_ACK",
-            status: "SUCCESS",
-            length: msgTotalLength,
-          };
+      switch (cmd) {
         case enableConfigurationCommandWord:
           return {
             type: "ENABLE_CONFIGURATION_COMMAND_ACK",
             status: "SUCCESS",
-            protocolVersion: getUint16(vals, 10),
-            bufferSize: getUint16(vals, 12),
-            length: msgTotalLength,
-          };
-        case endConfigurationCommandWord:
-          return {
-            type: "END_CONFIGURATION_COMMAND_ACK",
-            status: "SUCCESS",
+            protocolVersion: dv.getUint16(10),
+            bufferSize: dv.getUint16(12),
             length: msgTotalLength,
           };
         case readSerialNumberCommandWord:
-          const serialNumberLength = getUint16(vals, 10);
+          const serialNumberLength = dv.getUint16(10);
           return {
             type: "READ_SERIAL_NUMBER_ACK",
             status: "SUCCESS",
@@ -227,34 +217,34 @@ export const decodeByteArrayToData = (vals: Uint8Array): LD2410ReadPayload | und
           return {
             type: "READ_COMMON_PARAMETER_ACK",
             status: "SUCCESS",
-            farthestDistanceGate: getUint16(vals, 10),
-            nearestDistanceGate: getUint16(vals, 14),
-            unattendedDelayTime: getUint16(vals, 18),
-            frequencyOfStatusReporting: getUint16(vals, 22),
-            frequencyOfDistanceReporting: getUint16(vals, 26),
-            respondSpeed: getUint16(vals, 30),
+            farthestDistanceGate: dv.getUint16(10),
+            nearestDistanceGate: dv.getUint16(14),
+            unattendedDelayTime: dv.getUint16(18),
+            frequencyOfStatusReporting: dv.getUint16(22),
+            frequencyOfDistanceReporting: dv.getUint16(26),
+            respondSpeed: dv.getUint16(30),
             length: msgTotalLength,
           };
         case readTriggerThresholdParameterCommandWord:
           const triggerThreshold: number[] = [];
           for (let i = 0; i < 16; i++) {
-            triggerThreshold.push(getUint16(vals, 8 + i * 2));
+            triggerThreshold.push(dv.getUint32(10 + i * 4));
           }
           return {
             type: "READ_TRIGGER_THRESHOLD_PARAMETER_ACK",
             status: "SUCCESS",
-            triggerThreshold: triggerThreshold,
+            triggerThresholds: triggerThreshold,
             length: msgTotalLength,
           };
         case readHoldThresholdParameterCommandWord:
           const holdThreshold: number[] = [];
           for (let i = 0; i < 16; i++) {
-            holdThreshold.push(getUint16(vals, 10 + i * 2));
+            holdThreshold.push(dv.getUint32(10 + i * 4));
           }
         return {
             type: "READ_HOLD_THRESHOLD_PARAMETER_ACK",
             status: "SUCCESS",
-            holdThreshold: holdThreshold,
+            holdThresholds: holdThreshold,
             length: msgTotalLength,
           };
         default:
@@ -262,14 +252,6 @@ export const decodeByteArrayToData = (vals: Uint8Array): LD2410ReadPayload | und
             type: "UNKNOWN_COMMAND",
             length: msgTotalLength,
           };
-      }
-      break;
-    case PrefixRelationship.PartialPrefix:
-      return undefined;
-    case PrefixRelationship.NotAPrefix:
-      return {
-        type: "INVALID",
-        length: 1,
       }
   }
 };

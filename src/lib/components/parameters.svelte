@@ -1,5 +1,4 @@
 <script lang="ts">
-  // import { decodeByteArrayToData } from "$lib/ld2410/decode";
   import { encodePayloadToByteArray } from "$lib/ld2410/encode";
   import type {
     LD2410WritePayload,
@@ -9,9 +8,10 @@
   import type { LD2410sSerialStore } from "$lib/ld2410/messageStream";
   import { onMount } from "svelte";
   import Panel from "./panel.svelte";
-  import { browser } from "$app/environment";
-  // import { endConfigurationCommandWord, readHoldThresholdParameterCommandWord, readTriggerThresholdParameterCommandWord } from "$lib/ld2410/constants";
-  // import { send } from "vite";
+  // import { browser } from "$app/environment";
+  import RangeInput from "./rangeInput.svelte";
+  import ThresholdParameterControl from "./thresholdParameterControl.svelte";
+  import AutomaticThresholdUpdate from "./automaticThresholdUpdate.svelte";
 
   export let serialStore: LD2410sSerialStore;
   let formElement: HTMLFormElement;
@@ -21,11 +21,21 @@
   
   let useCommandMode: boolean = true;
   let useCommandAckMode: boolean = true;
+
+  let nearestDistanceGate = 0;
+  let farthestDistanceGate = 0;
+  let unattendedDelayTime = 0;
+  let frequencyOfStatusReporting = 0;
+  let frequencyOfDistanceReporting = 0;
   
   // let sensitivity: Sensitivity | undefined = undefined;
-  let timeout: number | undefined = undefined;
-  let maximumMovingDistanceGate: number | undefined = undefined;
-  let maximumStaticDistanceGate: number | undefined = undefined;
+  // let timeout: number | undefined = undefined;
+  // let maximumMovingDistanceGate: number | undefined = undefined;
+  // let maximumStaticDistanceGate: number | undefined = undefined;
+
+  const initSensor = async () => {
+    await sendCommandWithAck(undefined);
+  };
 
   const enterConfigurationMode = () => {
     serialStore.write(
@@ -39,21 +49,24 @@
     );
   };
 
-  const sendCommand = (payload: LD2410WritePayload) => {
+  const sendCommand = (payload?: LD2410WritePayload) => {
     if (useCommandMode) {
       enterConfigurationMode();
     }
-    serialStore.write(encodePayloadToByteArray(payload));
+    if(payload)
+    {
+      serialStore.write(encodePayloadToByteArray(payload));
+    }
     if (useCommandMode) {
       exitConfigurationMode();
     }
   };
 
-  const sendCommandWithAck = async (payload: LD2410WritePayload) => {
+  const sendCommandWithAck = async (payload?: LD2410WritePayload) => {
     if (useCommandAckMode) {
       await serialStore.writeCommand(payload);
     }
-    else
+    else if (payload)
     {
       sendCommand(payload);
     }
@@ -138,22 +151,34 @@
     // exitConfigurationMode();
   };
 
+  const clamp = (value: number, min: number, max: number): number => {
+    return Math.min(Math.max(value, min), max);
+  };
+
   onMount(() => {
     serialStore.subscribe((e) => {
       switch(e.type) {
         case "READ_COMMON_PARAMETER_ACK":
           if (e.status === "SUCCESS") {
             console.log("Received common parameters", e);
+            nearestDistanceGate = e.nearestDistanceGate ?? -1;
+            farthestDistanceGate = e.farthestDistanceGate ?? -1;
+            unattendedDelayTime = e.unattendedDelayTime ?? -1;
+            frequencyOfDistanceReporting = ((e.frequencyOfDistanceReporting ?? -1) + 1) * 0.5;
+            frequencyOfStatusReporting = ((e.frequencyOfStatusReporting ?? -1) + 1) * 0.5;
+
             latestCommonParameters = e;
-            newCommonParameters = {
-              type: "WRITE_GENERIC_PARAMETER",
-              farthestDistanceGate: e.farthestDistanceGate,
-              nearestDistanceGate: e.nearestDistanceGate,
-              unattendedDelayTime: e.unattendedDelayTime,
-              frequencyOfStatusReporting: e.frequencyOfStatusReporting,
-              frequencyOfDistanceReporting: e.frequencyOfDistanceReporting,
-              respondSpeed: e.respondSpeed,
-            };
+            if (newCommonParameters == null) {
+              newCommonParameters = {
+                type: "WRITE_GENERIC_PARAMETER",
+                farthestDistanceGate: e.farthestDistanceGate ?? -1,
+                nearestDistanceGate: e.nearestDistanceGate ?? -1,
+                unattendedDelayTime: e.unattendedDelayTime ?? -1,
+                frequencyOfStatusReporting: e.frequencyOfStatusReporting ?? -1,
+                frequencyOfDistanceReporting: e.frequencyOfDistanceReporting ?? -1,
+                respondSpeed: e.respondSpeed === 10 ? 10 : 5,
+              };
+            }
           }
           else {
             console.warn("Failed to read common parameters");
@@ -162,44 +187,24 @@
         case "READ":
         case "MINIMAL_DATA_FRAME":
           break;
-        default:
-          console.warn("Unknown event type in parameters component", e);
-          break;
       }
-      // if (e.type === "READ") {
-      //   const payload = decodeByteArrayToData(e.payload);
-      //   if (payload == null) {
-      //     console.warn("Received unknown payload");
-      //     return;
-      //   }
-      //   if (payload.type === "READ_PARAMETER_COMMAND_ACK") {
-      //     ({
-      //       sensitivity,
-      //       timeout,
-      //       maximumMovingDistanceGate,
-      //       maximumStaticDistanceGate,
-      //     } = payload);
-      //   }
-      // }
     });
-
-   // readAllParameters();
   });
 
   const onTimeoutChange = (e: Event) => {
-    const target = e.target as HTMLInputElement;
-    if (
-      maximumMovingDistanceGate == null ||
-      maximumStaticDistanceGate == null ||
-      timeout == null
-    ) {
-      throw Error("Not distance");
-    }
+    // const target = e.target as HTMLInputElement;
+    // if (
+    //   maximumMovingDistanceGate == null ||
+    //   maximumStaticDistanceGate == null ||
+    //   timeout == null
+    // ) {
+    //   throw Error("Not distance");
+    // }
 
-    if (!target.validity.valid) {
-      formElement.reportValidity();
-      return;
-    }
+    // if (!target.validity.valid) {
+    //   formElement.reportValidity();
+    //   return;
+    // }
 
     // enterConfigurationMode();
     // serialStore.write(
@@ -213,9 +218,9 @@
     // exitConfigurationMode();
   };
 
-  const switchOutputMode = (standardOutputMode: boolean) => {
+  const switchOutputMode = async (standardOutputMode: boolean) => {
     // should not require entering configuration mode, but does not seem to work that way
-    sendCommandWithAck({
+    await sendCommandWithAck({
       type: "SWITCH_OUTPUT_MODE",
       standardOutputMode,
     });
@@ -226,6 +231,52 @@
   };
   const switchToStandardOutputMode = async () => {
     await switchOutputMode(true);
+  };
+
+  const writeCommonParameters = () => {
+    if (newCommonParameters == null) {
+      return;
+    }
+
+    sendCommandWithAck(newCommonParameters);
+  }
+
+  const handleNearestGateChange = async () => {
+    await sendCommandWithAck({
+      type: "WRITE_GENERIC_PARAMETER",
+      nearestDistanceGate: nearestDistanceGate,
+    });
+  };
+
+  const handleFarthestDistanceGateGateChange = async () => {
+    await sendCommandWithAck({
+      type: "WRITE_GENERIC_PARAMETER",
+      farthestDistanceGate: farthestDistanceGate,
+    });
+  };
+
+  const handleUnattendedDelayTimeChange = async () => {
+    await sendCommandWithAck({
+      type: "WRITE_GENERIC_PARAMETER",
+      unattendedDelayTime: unattendedDelayTime,
+    });
+  };
+
+  const frequencyMapToNumber = (freq: number): number =>
+    clamp(freq, 0.5, 8.5) / 0.5 - 0.5;
+
+  const handleFrequencyOfDistanceReportingChange = async () => {
+    await sendCommandWithAck({
+      type: "WRITE_GENERIC_PARAMETER",
+      frequencyOfDistanceReporting: frequencyMapToNumber(frequencyOfDistanceReporting),
+    });
+  };
+
+  const handleFrequencyOfStatusReportingChange = async () => {
+    await sendCommandWithAck({
+      type: "WRITE_GENERIC_PARAMETER",
+      frequencyOfStatusReporting: frequencyMapToNumber(frequencyOfStatusReporting),
+    });
   };
 </script>
 
@@ -254,6 +305,11 @@
 
   <button
     class="hover:bg-blue-500 active:bg-blue-700 bg-blue-600 border rounded-sm border-blue-500 px-2 py-1"
+    on:click={initSensor}>Init</button
+  >
+
+  <button
+    class="hover:bg-blue-500 active:bg-blue-700 bg-blue-600 border rounded-sm border-blue-500 px-2 py-1"
     on:click={enterConfigurationMode}>Start configuration</button
   >
 
@@ -271,12 +327,6 @@
     class="hover:bg-blue-500 active:bg-blue-700 bg-blue-600 border rounded-sm border-blue-500 px-2 py-1"
     on:click={getFirmwareVersion}>Get Firmaware version</button
   >
-
-  <button
-    class="hover:bg-blue-500 active:bg-blue-700 bg-blue-600 border rounded-sm border-blue-500 px-2 py-1"
-    on:click={readCommonParameters}>Read Common Parameters</button
-  >
-
   
   <button
     class="hover:bg-blue-500 active:bg-blue-700 bg-blue-600 border rounded-sm border-blue-500 px-2 py-1"
@@ -301,77 +351,60 @@
   >
 
     <form bind:this={formElement}>
+
+    <AutomaticThresholdUpdate
+      sendCommandWithAck={sendCommandWithAck}
+      serialStore={serialStore}
+      />
+
+
+    <button
+      class="hover:bg-blue-500 active:bg-blue-700 bg-blue-600 border rounded-sm border-blue-500 px-2 py-1"
+      on:click={readCommonParameters}>Read Common Parameters</button
+    >
     {#if newCommonParameters != null && latestCommonParameters != null}
-      <label class="block">
-        The nearest distance gate:
-        <input
-          type="number"
-          class="bg-transparent border-2 px-2 py-1 rounded border-gray-500"
-          min="1"
-          max="16"
-          step="1"
-          bind:value={newCommonParameters.nearestDistanceGate}
-          required
-        />
-        ({latestCommonParameters.nearestDistanceGate})
-      </label>
-      
-      <label class="block">
-        The farthest distance gate:
-        <input
-          class="bg-transparent border-2 px-2 py-1 rounded border-gray-500"
-          type="number"
-          min="0"
-          max="16"
-          step="1"
-          bind:value={newCommonParameters.farthestDistanceGate}
-          required
-        />
-        ({latestCommonParameters.farthestDistanceGate})
-      </label>
-
-      <label class="block">
-        Unattended delay time (s):
-        <input
-          class="bg-transparent border-2 px-2 py-1 rounded border-gray-500"
-          type="number"
-          min="10"
-          max="120"
-          step="1"
-          bind:value={newCommonParameters.unattendedDelayTime}
-          required
-        />
-              
-        ({latestCommonParameters.unattendedDelayTime})
-      </label>
-
-      <label class="block">
-        Frequency of status reporting (Hz):
-        <input
-          class="bg-transparent border-2 px-2 py-1 rounded border-gray-500"
-          type="number"
-          min="0.5"
-          max="8"
-          step="0.5"
-          bind:value={newCommonParameters.frequencyOfStatusReporting}
-          required
-        />
-        ({latestCommonParameters.frequencyOfStatusReporting})
-      </label>
-
-      <label class="block">
-        Frequency of distance reporting (Hz):
-        <input
-          class="bg-transparent border-2 px-2 py-1 rounded border-gray-500"
-          type="number"
-          min="0.5"
-          max="8"
-          step="0.5"
-          bind:value={newCommonParameters.frequencyOfDistanceReporting}
-          required
-        />
-        ({latestCommonParameters.frequencyOfDistanceReporting})
-      </label>
+      <RangeInput
+        id="nearestDistanceGate"
+        label="The nearest distance gate"
+        bind:value={nearestDistanceGate}
+        min={0}
+        max={16}
+        on:validChange={handleNearestGateChange}
+      />
+      <RangeInput
+        id="farthestDistanceGateDistanceGate"
+        label="The farthest distance gate"
+        bind:value={farthestDistanceGate}
+        min={1}
+        max={16}
+        on:validChange={handleFarthestDistanceGateGateChange}
+      />
+      <RangeInput
+        id="unattendedDelayTime"
+        label="The unattended delay time"
+        bind:value={unattendedDelayTime}
+        min={10}
+        max={120}
+        on:validChange={handleUnattendedDelayTimeChange}
+      />
+      <RangeInput
+        id="frequencyOfStatusReporting"
+        label="Frequency of status reporting (Hz)"
+        bind:value={frequencyOfStatusReporting}
+        min={0.5}
+        max={8}
+        step={0.5}
+        on:validChange={handleFrequencyOfStatusReportingChange}
+      />
+      <RangeInput
+        id="frequencyOfDistanceReporting"
+        label="Frequency of distance reporting (Hz)"
+        bind:value={frequencyOfDistanceReporting}
+        min={0.5}
+        max={8}
+        step={0.5}
+        on:validChange={handleFrequencyOfDistanceReportingChange}
+      />
 
       <label class="block">
         Respond speed:
@@ -388,8 +421,19 @@
          : latestCommonParameters.respondSpeed?.toString()})
       </label>
 
+      <button
+        class="hover:bg-blue-500 active:bg-blue-700 bg-blue-600 border rounded-sm border-blue-500 px-2 py-1"
+        on:click={writeCommonParameters}>Write common parameters</button
+      >
     {/if}
-    <label class="block">
+
+    <ThresholdParameterControl
+      sendCommandWithAck={sendCommandWithAck}
+      serialStore={serialStore}
+      />
+
+
+    <!-- <label class="block">
       Maximum static distance gate:
       <input
         class="bg-transparent border-2 px-2 py-1 rounded border-gray-500"
@@ -401,7 +445,7 @@
         on:change={onTimeoutChange}
         required
       />
-    </label>
+    </label> -->
 
     <!-- {#if sensitivity != null}
       <table class="border-separate [border-spacing:1rem]">
