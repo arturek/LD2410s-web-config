@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { SerialStore } from "$lib/stores/serialRead";
   import type { LD2410sSerialStore } from "$lib/ld2410/messageStream";
   import { onMount } from "svelte";
   import Panel from "./panel.svelte";
@@ -9,6 +8,7 @@
   type Message = {
     direction: "READ" | "WRITE";
     text?: string;
+    status?: "SUCCESS" | "FAILURE";
     payload: Uint8Array;
   };
 
@@ -55,6 +55,7 @@
           code = {
             direction: "READ",
             text: JSON.stringify(withoutRawPayload),
+            status: "status" in event ? event.status : undefined,
             payload: (('rawPayload' in event) ? event.rawPayload : undefined) || new Uint8Array(0),
           }
           break;
@@ -103,7 +104,11 @@
         class:text-blue-400={code.direction === "WRITE"}
       >
         {#if code.text}
-          <span class="text-gray-500">{code.text}</span><br />
+          <span 
+            class:text-gray-500={!code.status}
+            class:text-green-200={code.status == "SUCCESS"}
+            class:text-red-200={code.status == "FAILURE"}
+          >{code.text}</span><br />
         {/if}
         {codesToHex(code.payload)}
       </div>

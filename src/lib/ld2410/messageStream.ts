@@ -3,7 +3,6 @@ import type { SerialStore, SerialEvent } from "$lib/stores/serialRead";
 import { decodeByteArrayToData } from "$lib/ld2410/decode";
 import { encodePayloadToByteArray } from "$lib/ld2410/encode";
 import { LEDataView } from "$lib/array/leDataView";
-import { slide } from "svelte/transition";
 
 type LD2410sEventWithPayload = LD2410ReadPayload & {
     rawPayload?: Uint8Array;
@@ -41,9 +40,7 @@ export const createLd2410sReadStore = (
     serialStore: SerialStore,
 ): LD2410sSerialStore => {
     const subs: ld2410sSubscribeCallback[] = [];
-    let invalidBytes : Uint8Array[] = [];
     let rawPayload = appendUint8Array(new Uint8Array(0), new Uint8Array(0));
-    const commandModeEntered: number | undefined = undefined;
 
     const broadcastEvent = (e: LD2410sEvent) => subs.forEach((cb) => cb(e));
 
@@ -55,7 +52,7 @@ export const createLd2410sReadStore = (
                 let start = 0;
 
                 while (start < rawPayload.length) {
-                    const payload : LD2410sEventWithPayload | undefined = decodeByteArrayToData(rawPayload.slice(start));
+                    const payload : LD2410sEventWithPayload | undefined = decodeByteArrayToData(new LEDataView(rawPayload.slice(start)));
 
                     // const payload : LD2410sEventWithPayload | undefined = decodeByteArrayToData(new LEDataView(rawPayload));
                     if (payload && payload.type === "INVALID") {

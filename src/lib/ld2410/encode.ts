@@ -1,7 +1,7 @@
 import {
   automaticallyUpdateThresholdCommandWord,
-  configurationPayloadHeader,
-  configurationPayloadTrailer,
+  configurationPayloadHeaderBytes,
+  configurationPayloadTrailerBytes,
   enableConfigurationCommandWord,
   endConfigurationCommandWord,
   readCommonParameterCommandWord,
@@ -27,13 +27,6 @@ export const encodePayloadToByteArray = (
   return encodedPayload;
 }
 
-function toUint8(value: number): Uint8Array {
-  if (value < 0 || value > 0xff) {
-    throw new Error("Value is not a valid byte."); 
-  }
-  return Uint8Array.of(value);
-}
-
 function toUint16(value: number): Uint8Array {
   if (value < 0 || value > 0xffff) {
     throw new Error("Value is not a valid byte."); 
@@ -44,25 +37,13 @@ function toUint16(value: number): Uint8Array {
   ]);
 }
 
-function toUnit32(value: number): Uint8Array {
-  if (value < 0 || value > 0xffffffff) {
-    throw new Error("Value is not a valid byte."); 
-  }
-  return new Uint8Array([
-    value & 0xff, // Low byte
-    (value >> 8) & 0xff,
-    (value >> 16) & 0xff,
-    (value >> 24) & 0xff, // High byte
-  ]);
-}
-
 function encodeFullCommand( commandWord: number, payload: number[] | Uint8Array): Uint8Array {
   return new Uint8Array([
-    ...configurationPayloadHeader,
+    ...configurationPayloadHeaderBytes,
     ...toUint16(payload.length + 2), // Length of the payload + command word
     ...toUint16(commandWord),
     ...payload,
-    ...configurationPayloadTrailer,
+    ...configurationPayloadTrailerBytes,
   ]);
 }
 

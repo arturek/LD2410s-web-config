@@ -1,7 +1,6 @@
 <script lang="ts">
   import {
     createSerialReadStore,
-    type SerialStore,
   } from "$lib/stores/serialRead";
   import {
     createLd2410sReadStore,
@@ -10,8 +9,6 @@
   import Configurator from "./configurator.svelte";
   import ConnectionScreen from "./connectionScreen.svelte";
 
-  
-  // let serialReadStore: SerialStore | null = null;
   let ld2410sSerialStore: LD2410sSerialStore | null = null;
 
   const openPort = async (baudRate: number) => {

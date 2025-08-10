@@ -169,18 +169,6 @@ export type ReadHoldThresholdParameterCommandWordAckPayload = BaseReadPayload & 
   holdThresholds?: number[];
 };
 
-// export type AutomaticallyUpdateThresholdCommandWord = {
-//   type: "AUTOMATICALLY_UPDATE_THRESHOLD";
-//   triggerFactor: boolean;
-//   retentionFacotr: boolean;
-//   scanningTime: boolean;
-// }
-
-// export type AutomaticallyUpdateThresholdCommandWordAckPayload = BaseReadPayload & {
-//   type: "AUTOMATIC_THRESHOLD_DATA_FRAME";
-//   thresholdGenerationProgress: number;
-// };
-
 export type UnknownCommandPayload = BaseReadPayload & {
   type: "UNKNOWN_COMMAND";
 };

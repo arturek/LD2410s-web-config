@@ -1,10 +1,6 @@
 import {
-  everyEqual,
-  checkPrefixRelationship,
-  PrefixRelationship,
-} from "$lib/array/everyEqual";
-import {
-  LEDataView
+  LEDataView,
+  PrefixMatch
 } from "$lib/array/leDataView";
 import {
   configurationPayloadHeader,
@@ -28,15 +24,14 @@ import {
 } from "./constants";
 import type { LD2410ReadPayload } from "./types";
 
-export const decodeByteArrayToData = (vals: Uint8Array): LD2410ReadPayload | undefined => {
-    // const dv = vals;
-    const dv = new LEDataView(vals) 
+export const decodeByteArrayToData = (vals: LEDataView): LD2410ReadPayload | undefined => {
+    const dv = vals;
 
-    if (vals[0] == minimalDataFrameHead) {
+    if (vals.getUInt8(0) == minimalDataFrameHead) {
     if (vals.length < 5) {
       return undefined;
     }
-    if (vals[4] !== minimalDataFrameEnd) {
+    if (vals.getUInt8(4) !== minimalDataFrameEnd) {
       return {
         type: "INVALID",
         length: 1,
@@ -44,23 +39,23 @@ export const decodeByteArrayToData = (vals: Uint8Array): LD2410ReadPayload | und
     }
     return {
       type: "MINIMAL_DATA_FRAME",
-      targetState: vals[1],
-      targetDetected: vals[1] >= 2,
+      targetState: vals.getUInt8(1),
+      targetDetected: vals.getUInt8(1) >= 2,
       objectDistanceCm: dv.getUint16(2),
       length: 5,
     };
   }
 
-  const standardDataFrameStart = checkPrefixRelationship(
-    standardDataFrameHeader, vals);
+  const standardDataFrameStart = vals.matchesPrefix(0, standardDataFrameHeader);
   switch (standardDataFrameStart) {
-    case PrefixRelationship.PartialPrefix:
+    case PrefixMatch.PartialPrefix:
       return undefined;
-    case PrefixRelationship.PrefixFound:
+    case PrefixMatch.PrefixFound:
       if (vals.length < standardDataFrameHeader.length + standardDataFrameTrailer.length + 4) {
         return undefined;
       }
-      if (vals[6] !== standardDataType && vals[6] !== automaticThresholdDataType) {
+      const cmd = vals.getUInt8(6);
+      if (cmd !== standardDataType && cmd !== automaticThresholdDataType) {
         return {
           type: "INVALID",
           length: standardDataFrameHeader.length,
@@ -74,14 +69,14 @@ export const decodeByteArrayToData = (vals: Uint8Array): LD2410ReadPayload | und
       if (vals.length < msgTotalLength) {
         return undefined;
       }
-      if (!everyEqual(vals.slice(msgTotalLength - standardDataFrameTrailer.length, msgTotalLength), standardDataFrameTrailer)) {
+      if (vals.matchesPrefix(msgTotalLength - standardDataFrameTrailer.length, standardDataFrameTrailer) !== PrefixMatch.PrefixFound) {
         return {
           type: "INVALID",
           length: standardDataFrameHeader.length,
         };
       }
 
-      switch (vals[6]) {
+      switch (cmd) {
         case standardDataType:
           var gates = [];
           dv.startFrom(12);
@@ -90,8 +85,8 @@ export const decodeByteArrayToData = (vals: Uint8Array): LD2410ReadPayload | und
           }
           return {
             type: "STANDARD_DATA_FRAME",
-            targetState: vals[7],
-            targetDetected: vals[7] >= 2,
+            targetState: vals.getUInt8(7),
+            targetDetected: vals.getUInt8(7) >= 2,
             objectDistanceCm: dv.getUint16(8),
             energyValuesForGates: gates,
             length: msgTotalLength,
@@ -105,24 +100,23 @@ export const decodeByteArrayToData = (vals: Uint8Array): LD2410ReadPayload | und
       }
   }
 
-  const isConfigurationPayload = checkPrefixRelationship(
-    configurationPayloadHeader, vals);
+  const isConfigurationPayload = vals.matchesPrefix(0, configurationPayloadHeader);
   switch (isConfigurationPayload) {
-    case PrefixRelationship.PartialPrefix:
+    case PrefixMatch.PartialPrefix:
       return undefined;
-    case PrefixRelationship.NotAPrefix:
+    case PrefixMatch.NotAPrefix:
       return {
         type: "INVALID",
         length: 1,
       }
-    case PrefixRelationship.PrefixFound:
+    case PrefixMatch.PrefixFound:
       if (vals.length < configurationPayloadHeader.length + 4) {
         return undefined;
       }
 
-      const cmd = vals[6];
+      const cmd = vals.getUInt8(6);
 
-      if (vals[7] !== 1) {
+      if (vals.getUInt8(7) !== 1) {
         return {
           type: "INVALID",
           length: configurationPayloadHeader.length,
@@ -138,8 +132,7 @@ export const decodeByteArrayToData = (vals: Uint8Array): LD2410ReadPayload | und
         return undefined;
       }
 
-      const endSlice = vals.slice(msgTotalLength - configurationPayloadTrailer.length, msgTotalLength);
-      if (!everyEqual(endSlice, configurationPayloadTrailer)) {
+      if (vals.matchesPrefix(msgTotalLength - configurationPayloadTrailer.length, configurationPayloadTrailer) !== PrefixMatch.PrefixFound) {
         return {
           type: "INVALID",
           length: configurationPayloadHeader.length,
@@ -210,7 +203,7 @@ export const decodeByteArrayToData = (vals: Uint8Array): LD2410ReadPayload | und
           return {
             type: "READ_SERIAL_NUMBER_ACK",
             status: "SUCCESS",
-            serialNumber: Array.from(vals.slice(12, 12 + serialNumberLength)).map((x) => x.toString(16)).join(":"),
+            serialNumber: vals.toArray(12, 12 + serialNumberLength).map((x) => x.toString(16)).join(":"),
             length: msgTotalLength,
           };
         case readCommonParameterCommandWord:

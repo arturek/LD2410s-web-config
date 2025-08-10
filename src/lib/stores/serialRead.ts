@@ -1,8 +1,3 @@
-import { everyEqual } from "$lib/array/everyEqual";
-import {
-  configurationPayloadTrailer,
-} from "$lib/ld2410/constants";
-
 type ReadResult =
   | { value: Uint8Array; done: false }
   | { value: undefined; done: true };
@@ -107,22 +102,6 @@ export const createSerialReadStore = (
             type: "READ",
             payload: new Uint8Array(value),
           });
-
-          // value.forEach((v) => {
-          //   inputBytes.push(v);
-          //   if (
-          //     everyEqual(inputBytes.slice(-4), radarDataOutputPayloadTrailer) ||
-          //     everyEqual(inputBytes.slice(-4), configurationPayloadTrailer) ||
-          //     inputBytes.slice(-1)
-          //   ) {
-          //     const payload = new Uint8Array(inputBytes);
-          //     broadcastEvent({
-          //       eventType: "READ",
-          //       payload,
-          //     });
-          //     inputBytes = [];
-          //   }
-          // });
         }
 
       } catch (error) {
@@ -133,9 +112,6 @@ export const createSerialReadStore = (
         } else {
           throw error;
         }
-        // broadcastEvent({
-        //   type: "DISCONNECT",
-        // });
       } finally {
         reader.releaseLock();
       }
