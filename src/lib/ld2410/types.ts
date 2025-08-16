@@ -116,13 +116,11 @@ export type ReadCommonParameterCommandAckPayload = BaseReadPayload & {
 
 export type AutomaticallyUpdateThresholdCommandPayload = {
   type: "AUTOMATICALLY_UPDATE_THRESHOLD";
-  triggerFactor: boolean;
-  retentionFactor: boolean;
-  scanningTime: boolean;
+  triggerFactor: number;
+  retentionFactor: number;
+  scanningTime: number;
 };
 
-// {"type":"UNKNOWN_COMMAND","length":14}
-// fd fc fb fa 04 00 09 01 01 00 04 03 02 01
 export type AutomaticallyUpdateThresholdCommandAckPayload = BaseReadPayload & {
   type: "AUTOMATICALLY_UPDATE_THRESHOLD_ACK";
   status: "SUCCESS" | "FAILURE";

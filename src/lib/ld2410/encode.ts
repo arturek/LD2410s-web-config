@@ -57,15 +57,9 @@ function encodePayloadToByteArrayInt(payload: LD2410WritePayload): Uint8Array {
       return encodeFullCommand(endConfigurationCommandWord, []);
     case "AUTOMATICALLY_UPDATE_THRESHOLD": {
       const builder = new Uint8ArrayBuilder();
-      if (payload.triggerFactor) {
-        builder.appendUint16(0x02);
-      }
-      if (payload.retentionFactor) {
-        builder.appendUint16(0x01);
-      }
-      if (payload.scanningTime) {
-        builder.appendUint16(0x78);
-      }
+      builder.appendUint16(payload.triggerFactor);
+      builder.appendUint16(payload.retentionFactor);
+      builder.appendUint16(payload.scanningTime);
       return encodeFullCommand(automaticallyUpdateThresholdCommandWord, builder.toUint32Array());
     }
     case "READ_FIRMWARE_VERSION":

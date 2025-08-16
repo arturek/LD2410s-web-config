@@ -11,7 +11,7 @@
   // import { browser } from "$app/environment";
   import RangeInput from "./rangeInput.svelte";
   import ThresholdParameterControl from "./thresholdParameterControl.svelte";
-  import AutomaticThresholdUpdate from "./automaticThresholdUpdate.svelte";
+  import AutoThresholdUpdateModal from "./autoThresholdUpdateModal.svelte";
 
   export let serialStore: LD2410sSerialStore;
   let formElement: HTMLFormElement;
@@ -28,10 +28,7 @@
   let frequencyOfStatusReporting = 0;
   let frequencyOfDistanceReporting = 0;
   
-  // let sensitivity: Sensitivity | undefined = undefined;
-  // let timeout: number | undefined = undefined;
-  // let maximumMovingDistanceGate: number | undefined = undefined;
-  // let maximumStaticDistanceGate: number | undefined = undefined;
+  let initSucceeded = false;
 
   const initSensor = async () => {
     await sendCommandWithAck(undefined);
@@ -63,33 +60,27 @@
   };
 
   const sendCommandWithAck = async (payload?: LD2410WritePayload) => {
-    if (useCommandAckMode) {
       await serialStore.writeCommand(payload);
-    }
-    else if (payload)
-    {
-      sendCommand(payload);
-    }
   };
 
   const getFirmwareVersion = async () => {
-    sendCommandWithAck({ type: "READ_FIRMWARE_VERSION" });
+    await sendCommandWithAck({ type: "READ_FIRMWARE_VERSION" });
   };
 
   const readSerialNumber = async () => {
-    sendCommandWithAck({ type: "READ_SERIAL_NUMBER" });
+    await sendCommandWithAck({ type: "READ_SERIAL_NUMBER" });
   };
 
   const readCommonParameters = async () => {
-    sendCommandWithAck({ type: "READ_COMMON_PARAMETER" });
+    await sendCommandWithAck({ type: "READ_COMMON_PARAMETER" });
   };
 
   const readTriggerThresholdParameter = async () => {
-    sendCommandWithAck({ type: "READ_TRIGGER_THRESHOLD_PARAMETER" });
+    await sendCommandWithAck({ type: "READ_TRIGGER_THRESHOLD_PARAMETER" });
   };
 
   const readHoldThresholdParameter = async () => {
-    sendCommandWithAck({ type: "READ_HOLD_THRESHOLD_PARAMETER" });
+    await sendCommandWithAck({ type: "READ_HOLD_THRESHOLD_PARAMETER" });
   };
 
   const gates = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const;
@@ -155,9 +146,26 @@
     return Math.min(Math.max(value, min), max);
   };
 
+  function delay(ms: number): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
   onMount(() => {
-    serialStore.subscribe((e) => {
+    serialStore.subscribe(async (e) => {
       switch(e.type) {
+        case "CONNECT":
+          await getFirmwareVersion();
+          if (!initSucceeded) {
+            await getFirmwareVersion();
+          }
+
+          if (initSucceeded) {
+            readSerialNumber();
+          }
+          break;
+        case "READ_FIRMWARE_VERSION_ACK":
+          initSucceeded = true;
+          break;
         case "READ_COMMON_PARAMETER_ACK":
           if (e.status === "SUCCESS") {
             console.log("Received common parameters", e);
@@ -240,6 +248,24 @@
 
     sendCommandWithAck(newCommonParameters);
   }
+
+  let showAutoThresholdUpdateModal = false;
+
+  const openAutoThresholdUpdateModal = () => {
+    showAutoThresholdUpdateModal = true;
+  };
+
+  const handleAutoThresholdUpdateStart = async (event: CustomEvent) => {
+    const { triggerFactor, retentionFactor, scanningTime } = event.detail;
+    console.log(`Starting auto threshold update with params: ${triggerFactor}, ${retentionFactor}, ${scanningTime}`);
+    showAutoThresholdUpdateModal = false;
+    await sendCommandWithAck({ 
+      type: "AUTOMATICALLY_UPDATE_THRESHOLD",
+      triggerFactor,
+      retentionFactor,
+      scanningTime,
+    });
+  };
 
   const handleNearestGateChange = async () => {
     await sendCommandWithAck({
@@ -330,6 +356,11 @@
   
   <button
     class="hover:bg-blue-500 active:bg-blue-700 bg-blue-600 border rounded-sm border-blue-500 px-2 py-1"
+    on:click={openAutoThresholdUpdateModal}>Start automatically update thresholds</button
+  >
+
+  <button
+    class="hover:bg-blue-500 active:bg-blue-700 bg-blue-600 border rounded-sm border-blue-500 px-2 py-1"
     on:click={readHoldThresholdParameter}>Hold threshold</button>
 
   <button
@@ -351,12 +382,6 @@
   >
 
     <form bind:this={formElement}>
-
-    <AutomaticThresholdUpdate
-      sendCommandWithAck={sendCommandWithAck}
-      serialStore={serialStore}
-      />
-
 
     <button
       class="hover:bg-blue-500 active:bg-blue-700 bg-blue-600 border rounded-sm border-blue-500 px-2 py-1"
@@ -496,4 +521,10 @@
       </table>
     {/if} -->
   </form>
+  {#if showAutoThresholdUpdateModal}
+    <AutoThresholdUpdateModal
+      on:close={() => (showAutoThresholdUpdateModal = false)}
+      on:start={handleAutoThresholdUpdateStart}
+    />
+  {/if}
 </Panel>

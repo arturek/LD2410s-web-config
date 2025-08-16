@@ -19,7 +19,7 @@
 >
   <p>Welcome to LD2410S Configurator! Here are some steps to get started:</p>
   <ol class="list-decimal list-inside">
-    <li>Connect your LD2410S to a serial adapter such as a CP2102</li>
+    <li>Connect your LD2410S to a serial adapter such as a CP2102 (using 3.3V)</li>
     <li>Plug your serial adapter into your computer</li>
     <li>Click the button below to connect!</li>
   </ol>

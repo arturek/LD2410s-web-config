@@ -13,7 +13,7 @@
 </script>
 
 <div class="col-start-[col-1-start] col-end-[col-1-end] flex items-center">
-  <h1 class="text-3xl font-black">LD2410 Configurator</h1>
+  <h1 class="text-3xl font-black">LD2410s Configurator</h1>
 </div>
 
 {#if supported === "unknown"}

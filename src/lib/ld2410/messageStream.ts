@@ -3,6 +3,7 @@ import type { SerialStore, SerialEvent } from "$lib/stores/serialRead";
 import { decodeByteArrayToData } from "$lib/ld2410/decode";
 import { encodePayloadToByteArray } from "$lib/ld2410/encode";
 import { LEDataView } from "$lib/array/leDataView";
+import { EventQueue } from "./eventQueue";
 
 type LD2410sEventWithPayload = LD2410ReadPayload & {
     rawPayload?: Uint8Array;
@@ -12,7 +13,7 @@ type LD2410sEvent =
     | SerialEvent
     | LD2410sEventWithPayload;
 
-type ld2410sSubscribeCallback = (value: LD2410sEvent) => void;
+type ld2410sSubscribeCallback = (value: LD2410sEvent) => void | Promise<void>;
 
 interface LD2410sStream {
     subscribe: (subscription: ld2410sSubscribeCallback) => () => void;
@@ -39,10 +40,10 @@ const appendUint8Array = (target: Uint8Array, source: Uint8Array): Uint8Array =>
 export const createLd2410sReadStore = (
     serialStore: SerialStore,
 ): LD2410sSerialStore => {
-    const subs: ld2410sSubscribeCallback[] = [];
+    const eventQueue  = new EventQueue<LD2410sEvent>();
     let rawPayload = appendUint8Array(new Uint8Array(0), new Uint8Array(0));
 
-    const broadcastEvent = (e: LD2410sEvent) => subs.forEach((cb) => cb(e));
+    const broadcastEvent = (e: LD2410sEvent) => eventQueue.trigger(e);
 
     serialStore.subscribe((event) => {
         broadcastEvent(event);
@@ -54,7 +55,6 @@ export const createLd2410sReadStore = (
                 while (start < rawPayload.length) {
                     const payload : LD2410sEventWithPayload | undefined = decodeByteArrayToData(new LEDataView(rawPayload.slice(start)));
 
-                    // const payload : LD2410sEventWithPayload | undefined = decodeByteArrayToData(new LEDataView(rawPayload));
                     if (payload && payload.type === "INVALID") {
                         if(start + payload.length < rawPayload.length) {
                             start += payload.length;
@@ -93,16 +93,13 @@ export const createLd2410sReadStore = (
     });
 
     const subscribe = (cb: ld2410sSubscribeCallback): (() => void) => {
-        subs.push(cb);
+        eventQueue.register(cb);
         cb({
             type: "SUBSCRIBED",
         });
 
         return () => {
-            const index = subs.indexOf(cb);
-            if (index !== -1) {
-                subs.splice(index, 1);
-            }
+            eventQueue.unregister(cb);
         }
     }
 
@@ -128,17 +125,22 @@ export const createLd2410sReadStore = (
         return new Promise(resolve => setTimeout(resolve, ms));
     }
 
+    const defaultTimeout = 500;
+
     const writeCommand = async (payload?: LD2410WritePayload) => {
         serialStore.write(encodePayloadToByteArray({type: "ENABLE_CONFIGURATION_COMMAND"}));
-        await waitForMessage("ENABLE_CONFIGURATION_COMMAND_ACK", 100);
+        await waitForMessage("ENABLE_CONFIGURATION_COMMAND_ACK", defaultTimeout);
+        let ack : LD2410ReadPayload | undefined = undefined;
         if (payload) {
             serialStore.write(encodePayloadToByteArray(payload));
-            const ack = await waitForMessage(`${payload.type}_ACK`, 100);
+            ack = await waitForMessage(`${payload.type}_ACK`, defaultTimeout);
         } else {
             await delay(100);
         }
-        serialStore.write(encodePayloadToByteArray({type: "END_CONFIGURATION_COMMAND"}));
-        await waitForMessage("END_CONFIGURATION_COMMAND_ACK", 100);
+        if(ack) {
+            serialStore.write(encodePayloadToByteArray({type: "END_CONFIGURATION_COMMAND"}));
+            await waitForMessage("END_CONFIGURATION_COMMAND_ACK", defaultTimeout);
+        }
     }
 
     return {

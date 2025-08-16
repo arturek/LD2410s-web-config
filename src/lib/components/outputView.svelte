@@ -5,12 +5,12 @@
 
   export let serialStore: LD2410sSerialStore; 
 
-  const maxDistanceCm = 600;
-  //const gates = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] as const;
+  const maxDistanceCm = 800;
   let targetInfoReceived = true;
   let targetDistance = 0;
   let targetDetected = false;
   let energyValuesForGates : number[] | undefined;
+  let thresholdGenerationProgress: number | undefined;
 
   let maxGateValue = 1;
 
@@ -19,40 +19,59 @@
     if (energyValuesForGates) {
       energyValuesForGates = new Array(energyValuesForGates.length);
     }
-      // for(let i = 0; i < e.energyValuesForGates.length; i++) {
-      //   e.energyValuesForGates[i] = 0;
-      // }
   };
 
   onMount(() => {
     serialStore.subscribe((e) => {
-      if (e.type === "MINIMAL_DATA_FRAME") {
-        targetInfoReceived = true;
-        targetDetected = e.targetDetected;
-        targetDistance = e.objectDistanceCm;
-        energyValuesForGates = undefined;
-      } else if (e.type == "STANDARD_DATA_FRAME") {
-        targetInfoReceived = true;
-        targetDetected = e.targetDetected;
-        targetDistance = e.objectDistanceCm;
-        energyValuesForGates = e.energyValuesForGates;
-        maxGateValue = Math.max(maxGateValue, ...energyValuesForGates);
+      switch(e.type)
+      {
+        case "MINIMAL_DATA_FRAME":
+          targetInfoReceived = true;
+          targetDetected = e.targetDetected;
+          targetDistance = e.objectDistanceCm;
+          energyValuesForGates = undefined;
+          break;
+        case "STANDARD_DATA_FRAME":
+          targetInfoReceived = true;
+          targetDetected = e.targetDetected;
+          targetDistance = e.objectDistanceCm;
+          energyValuesForGates = e.energyValuesForGates;
+          maxGateValue = Math.max(maxGateValue, ...energyValuesForGates);
+          break;
+        case "AUTOMATIC_THRESHOLD_DATA_FRAME":
+          thresholdGenerationProgress = e.thresholdGenerationProgress;
+          if (thresholdGenerationProgress === 100) {
+            setTimeout(() => {
+              thresholdGenerationProgress = undefined;
+            }, 3000);
+          }
+          break;
       }
     });
   });
-
-  // $: {
-  //   stationaryTargetDetected =
-  //     (state.type === "MINIMAL_DATA_FRAME" || state.type === "STANDARD_DATA_FRAME") &&
-  //       state.targetDetected;
-  // }
 </script>
 
 <Panel title="Output" class="col-start-[col-1-start] col-end-[col-1-end]">
+  {#if typeof(thresholdGenerationProgress) === "number"}
+    <dl>
+      <dt class="mt-4 uppercase text-xs text-gray-400">Automatic threshold generation progress</dt>
+      <dd>
+        <span class="text-green-500 font-bold text-xl"
+          >{thresholdGenerationProgress}%</span
+        >
+      </dd>
+
+      <div class="w-full relative border border-green-500 h-4">
+        <div
+          style={`width: ${thresholdGenerationProgress}%`}
+          class="absolute top-[1px] left-[1px] right-[1px] bottom-[1px] bg-green-500"
+        />
+      </div>
+    </dl>
+  {/if}
   {#if targetInfoReceived}
     <dl>
       <dt class="inline uppercase text-xs text-gray-400">Target detection</dt>
-      <!-- <dd class="hidden">{state.targetState}</dd> -->
 
       <div class="flex justify-around uppercase text-xs text-gray-400">
         <div

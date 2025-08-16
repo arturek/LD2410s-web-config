@@ -1,6 +1,6 @@
-# LD2410 configurator
+# LD2410s configurator
 
-<!-- ![Screenshot showing LD2410 configurator in browser window](./screenshot.png) -->
+<!-- ![Screenshot showing LD2410s configurator in browser window](./screenshot.png) -->
 
 Display radar data and configure your LD2410S motion sensor, right from the browser! The aim of this project is to improve on the hard-to-use Windows-only tooling provided by HiLink.
 
