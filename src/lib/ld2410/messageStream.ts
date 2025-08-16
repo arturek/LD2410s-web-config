@@ -23,7 +23,7 @@ export type LD2410sSerialStore = LD2410sStream & {
   connect: () => Promise<void>;
   disconnect: () => void;
   write: (payload: Uint8Array) => void;
-  writeCommand: (payload?: LD2410WritePayload) => Promise<void>;
+  writeCommand: (payload: LD2410WritePayload) => Promise<LD2410ReadPayload | undefined>;
 };
 
 const appendUint8Array = (target: Uint8Array, source: Uint8Array): Uint8Array => {
@@ -127,20 +127,14 @@ export const createLd2410sReadStore = (
 
     const defaultTimeout = 500;
 
-    const writeCommand = async (payload?: LD2410WritePayload) => {
+    const writeCommand = async (payload: LD2410WritePayload): Promise<LD2410ReadPayload | undefined> => {
         serialStore.write(encodePayloadToByteArray({type: "ENABLE_CONFIGURATION_COMMAND"}));
         await waitForMessage("ENABLE_CONFIGURATION_COMMAND_ACK", defaultTimeout);
-        let ack : LD2410ReadPayload | undefined = undefined;
-        if (payload) {
-            serialStore.write(encodePayloadToByteArray(payload));
-            ack = await waitForMessage(`${payload.type}_ACK`, defaultTimeout);
-        } else {
-            await delay(100);
-        }
-        if(ack) {
-            serialStore.write(encodePayloadToByteArray({type: "END_CONFIGURATION_COMMAND"}));
-            await waitForMessage("END_CONFIGURATION_COMMAND_ACK", defaultTimeout);
-        }
+        serialStore.write(encodePayloadToByteArray(payload));
+        let ack = await waitForMessage(`${payload.type}_ACK`, defaultTimeout);
+        serialStore.write(encodePayloadToByteArray({type: "END_CONFIGURATION_COMMAND"}));
+        await waitForMessage("END_CONFIGURATION_COMMAND_ACK", defaultTimeout);
+        return ack;
     }
 
     return {
@@ -151,4 +145,3 @@ export const createLd2410sReadStore = (
         writeCommand,
     };
 };
-

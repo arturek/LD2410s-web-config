@@ -1,5 +1,6 @@
 <script lang="ts">
     import type {
+  LD2410ReadPayload,
         LD2410WritePayload,
     } from "$lib/ld2410/types";
     import type { LD2410sSerialStore } from "$lib/ld2410/messageStream";
@@ -8,7 +9,7 @@
 
     const gatesCount = 16;
     export let serialStore: LD2410sSerialStore;
-    export let sendCommandWithAck : (payload?: LD2410WritePayload) => Promise<void>;
+    export let sendCommandWithAck : (payload: LD2410WritePayload) => Promise<LD2410ReadPayload | undefined>;
 
     let holdThresholds: number[] = [];
     let triggerThesholds: number[] = [];
